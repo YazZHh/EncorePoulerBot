@@ -1,11 +1,14 @@
-import tweepy, feedparser, requests, os, copy
+import tweepy, feedparser, requests, random, os, copy, sys, time
 from dotenv import load_dotenv
+
+processedIds = []
 
 load_dotenv() 
 
 AUTH_TOKEN = os.getenv("TWITTER_AUTH_TOKEN")
 CT0 = os.getenv("TWITTER_CT0")
 BEARER = "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA"
+TWID = os.getenv("TWITTER_TWID")
 
 QUERY_ID = "l4hk8uVGvR-a8kzQ4nOhPA"
 CREATE_TWEET_URL = f"https://x.com/i/api/graphql/{QUERY_ID}/CreateTweet"
@@ -77,11 +80,21 @@ HEADERS = {
     "Accept-Language": "fr,fr-FR;q=0.9,en-US;q=0.8,en;q=0.7",
     "Origin": "https://x.com",
     "Referer": "https://x.com/",
-    "Cookie": f"auth_token={AUTH_TOKEN}; ct0={CT0}",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
+    "Cookie": f"auth_token={AUTH_TOKEN}; ct0={CT0}; twid={TWID}",
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
 }
 
-def upload_pouler():
+TEXTES = [
+    "Encore du pouler 💀",
+    "Alerte pouler 🚨",
+    "Le pouler encore et toujours 🙏",
+    "Nouveau rappel pouler 😭",
+]
+
+def uploadPouler():
     upload_url = "https://upload.x.com/i/media/upload.json"
     file_size = os.path.getsize("pouler.jpg")
 
@@ -126,11 +139,11 @@ def upload_pouler():
     return media_id
 
 def tweetPouler(target_tweet_url):
-    media_id = upload_pouler()
+    mediaId = uploadPouler()
     payload = copy.deepcopy(PAYLOAD_TEMPLATE)
     payload["queryId"] = QUERY_ID
-    payload["variables"]["tweet_text"] = target_tweet_url
-    payload["variables"]["media"]["media_entities"][0]["media_id"] = media_id
+    payload["variables"]["tweet_text"] = f"{random.choice(TEXTES)}\n{target_tweet_url}"
+    payload["variables"]["media"]["media_entities"][0]["media_id"] = mediaId
     payload["variables"].pop("attachment_url", None)
     resp = requests.post(
         CREATE_TWEET_URL,
@@ -138,25 +151,100 @@ def tweetPouler(target_tweet_url):
         json=payload,
         timeout=20,
     )
-    print("Status:", resp.status_code)
     data = resp.json()
-    print("Réponse:", data)
+    print("Status:", resp.status_code, "| Réponse:", data)
     resp.raise_for_status()
-    return data
 
-tweetPouler()
+    tweet_result = data.get("data", {}).get("create_tweet", {}).get("tweet_results", {})
+    if not tweet_result:
+        print(f"Tweet bloqué par X : {data.get('errors')}")
+    else:
+        processedIds.append(target_tweet_url[33:])
+        writeIdsFile()
 
+FILE_NAME = "processed_tweets.txt"
 
+def readIdsFile():
+    global processedIds
+    try:
+        with open(FILE_NAME, "r", encoding="utf-8") as f:
+            raw = f.read().splitlines()
+        processedIds = [line.strip() for line in raw if line.strip()]
+    except FileNotFoundError:
+        with open(FILE_NAME, "x", encoding="utf-8"):
+            pass
+        processedIds = []
 
-# link = "https://fixupx.com/RappelConso/feed.xml"
-# headers = {"User-Agent": "RappelPouletBot/1.0"}
+def writeIdsFile():
+    global processedIds
+    clean_ids = [item.strip() for item in processedIds if item.strip()]
+    with open(FILE_NAME, "w", encoding="utf-8") as f:
+        f.write("\n".join(clean_ids) + ("\n" if clean_ids else ""))
 
-# RCFeedRequest = requests.get(link, headers=headers, timeout=20.0)
-# RCFeedRequest.raise_for_status()
-# RCFeed = feedparser.parse(RCFeedRequest.content)
+def cleanIdsFile(rssList):
+    global processedIds
+    index = 0
+    for tweet in rssList:
+        id = tweet.get("link")[33:]
+        if id == "" or id not in processedIds:
+            print(f"deleting '{id}' from the processed list")
+            processedIds.pop(index)
+        index += 1
 
+def checkTweet(tweetContent, tweetId):
+    global processedIds
+    MOTS_CLES = ("poulet", "volaille", "poulets", "volailles")
+    content = (tweetContent or "").lower()
+    if any(mot in content for mot in MOTS_CLES):
+        for id in processedIds:
+            if id == tweetId:
+                print(id, "déjà cité...")
+                return False
+        return True
+    return False
 
-# if (!feed.bozo):
-#     for tweet in feed.entries:
-#         content = tweet.get("title")
-#         if (content.find("poulet") != -1 or content.find("volaille") != -1):
+def time_calculation(time_in_seconds):
+    days = time_in_seconds // 86400
+    hours = (time_in_seconds - (86400 * days)) // 3600
+    minutes = (time_in_seconds - (86400 * days) - (3600 * hours)) // 60
+    seconds = time_in_seconds - (86400 * days) - (3600 * hours) - (60 * minutes)
+    if days == 0 and hours == 0:
+        if seconds < 10:
+            seconds = f"0{seconds}"
+        return f'{minutes} min {seconds} sec'
+    elif days == 0:
+        return f'{hours}h {minutes}min'
+    else:
+        return f'{days}d {hours}h {minutes}min'
+
+def wait(seconds):
+    for remaining_seconds in range(seconds):
+        sys.stdout.write(f"\033[90mTime remaining : {time_calculation(seconds - remaining_seconds)}\033[0m                                              ")
+        sys.stdout.write("\r")
+        sys.stdout.flush()
+        time.sleep(1)
+    sys.stdout.write("\r                                              \r")
+    sys.stdout.flush()
+        
+link = "https://fixupx.com/RappelConso/feed.xml"
+fixup_headers = {"User-Agent": "RappelPouletBot/1.0"}
+
+while (True):
+    readIdsFile()
+    RCFeedRequest = requests.get(link, headers=fixup_headers, timeout=20.0)
+    
+    if RCFeedRequest.ok:
+        RCFeed = feedparser.parse(RCFeedRequest.content)
+        if not RCFeed.bozo:
+            for tweet in RCFeed.entries:
+                tweetLink = tweet.get("link")
+                tweetId = tweetLink[33:]
+                if (checkTweet(tweet.get("title"), tweetId)):
+                    tweetPouler(tweetLink)
+        # cleanIdsFile(RCFeed.entries)
+        # print(RCFeed)
+        print("Wating 10mn before the next request...")
+        wait(600)
+    else:
+        print("Error while retrieving the RSS feed, retrying in 5s...")
+        wait(5)
