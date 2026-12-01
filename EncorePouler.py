@@ -153,7 +153,7 @@ def tweetPouler(target_tweet_url):
     )
     data = resp.json()
     print("Status:", resp.status_code, "| Réponse:", data)
-    resp.raise_for_status()
+    # resp.raise_for_status()
 
     tweet_result = data.get("data", {}).get("create_tweet", {}).get("tweet_results", {})
     if not tweet_result:
@@ -225,26 +225,43 @@ def wait(seconds):
         time.sleep(1)
     sys.stdout.write("\r                                              \r")
     sys.stdout.flush()
-        
-link = "https://fixupx.com/RappelConso/feed.xml"
-fixup_headers = {"User-Agent": "RappelPouletBot/1.0"}
 
-while (True):
-    readIdsFile()
-    RCFeedRequest = requests.get(link, headers=fixup_headers, timeout=20.0)
-    
-    if RCFeedRequest.ok:
-        RCFeed = feedparser.parse(RCFeedRequest.content)
-        if not RCFeed.bozo:
-            for tweet in RCFeed.entries:
-                tweetLink = tweet.get("link")
-                tweetId = tweetLink[33:]
-                if (checkTweet(tweet.get("title"), tweetId)):
-                    tweetPouler(tweetLink)
-        # cleanIdsFile(RCFeed.entries)
-        # print(RCFeed)
-        print("Wating 10mn before the next request...")
-        wait(600)
-    else:
-        print("Error while retrieving the RSS feed, retrying in 5s...")
-        wait(5)
+if __name__ == "__main__":
+    print("\033[1;96mEncorePoulerBot v1.0\033[0m")
+    link = "https://fixupx.com/RappelConso/feed.xml"
+    fixup_headers = {"User-Agent": "EncorePoulerBot/1.0"}
+    nbCycles = 0
+
+    while (True):
+        readIdsFile()
+        try:
+            print("\n\033[93mCollecting RSS feed...\033[0m")
+            RCFeedRequest = requests.get(link, headers=fixup_headers, timeout=20.0)
+        except requests.RequestException as e:
+            print(f"\033[1;91mError: {e}, while retrieving RSS feed, next try in 5s...\033[0m")
+            wait(5)
+            continue
+        
+        tweetCount = 0
+        if RCFeedRequest.ok:
+            print("\033[1;92mRSS link successfully retrieved\033[0m")
+            RCFeed = feedparser.parse(RCFeedRequest.content)
+            if not RCFeed.bozo:
+                for tweet in RCFeed.entries:
+                    tweetLink = tweet.get("link")
+                    tweetId = tweetLink[33:]
+                    if checkTweet(tweet.get("title"), tweetId):
+                        tweetPouler(tweetLink)
+                        tweetCount += 1
+                        print(f'\033[1;96m\033[1mFound tweet {tweetID}"\033[0m, successfully retweeted (normallly bruh)')
+            # cleanIdsFile(RCFeed.entries)
+            print(f'\033[90mNo new tweet found\033[0m')
+            nbCycles += 1
+            print(f"\033[4m\n{nbCycles} cycles made\033[0m")
+            print("Wating 10mn before the next request...")
+            wait(600)
+        else:
+            extrait = RCFeedRequest.text.strip().replace("\n", " ")[:300]
+            print(f"\033[1;91mStatus: {RCFeedRequest.status_code} | Response: {extrait}")
+            print(f"Error while retrieving the RSS feed ({RCFeedRequest.status_code}), retrying in 5s...\033[0m")
+            wait(5)
