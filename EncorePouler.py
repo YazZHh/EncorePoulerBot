@@ -306,7 +306,8 @@ if __name__ == "__main__":
                         tweetCount += 1
                         print(f'\033[1;96m\033[1mFound tweet {tweetId}"\033[0m, successfully retweeted (normallly bruh)')
             # cleanIdsFile(RCFeed.entries)
-            print(f'\033[90mNo new tweet found\033[0m')
+            if tweetCount == 0:
+                print(f'\033[90mNo new tweet found\033[0m')
             nbCycles += 1
             print(f"\033[4m\n{nbCycles} cycles made\033[0m")
             print("Wating 10mn before the next request...")
