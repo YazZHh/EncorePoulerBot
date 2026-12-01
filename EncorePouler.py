@@ -1,5 +1,13 @@
 import tweepy, feedparser, requests, random, os, copy, sys, time
 from dotenv import load_dotenv
+import bs4
+from urllib.parse import urlparse
+from x_client_transaction import ClientTransaction
+from x_client_transaction.utils import (
+    generate_headers,
+    get_ondemand_file_url,
+    handle_x_migration,
+)
 
 processedIds = []
 
@@ -87,6 +95,49 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
 }
 
+tx_session = None
+client_tx = None
+
+def init_client_transaction():
+    global tx_session, client_tx
+    tx_session = requests.Session()
+    tx_session.headers.update(generate_headers())
+    if AUTH_TOKEN and CT0:
+        tx_session.cookies.set("auth_token", AUTH_TOKEN, domain=".x.com")
+        tx_session.cookies.set("ct0", CT0, domain=".x.com")
+    if TWID:
+        tx_session.cookies.set("twid", TWID, domain=".x.com")
+
+    soup = handle_x_migration(tx_session)
+    if not isinstance(soup, bs4.BeautifulSoup):
+        soup = bs4.BeautifulSoup(soup.content, "html.parser")
+
+    ondemand_url = get_ondemand_file_url(response=soup)
+    if not ondemand_url:
+        raise RuntimeError("Impossible de trouver l'URL ondemand dans la page X")
+
+    ondemand_resp = tx_session.get(ondemand_url, timeout=20)
+    ondemand_resp.raise_for_status()
+
+    client_tx = ClientTransaction(soup, ondemand_resp.text)
+
+def build_tx_headers(url, method="POST", extra_headers=None):
+    global client_tx
+    if client_tx is None:
+        init_client_transaction()
+    path = urlparse(url).path
+    try:
+        tx_id = client_tx.generate_transaction_id(method=method, path=path)
+    except Exception:
+        init_client_transaction()
+        tx_id = client_tx.generate_transaction_id(method=method, path=path)
+
+    headers = dict(HEADERS)
+    if extra_headers:
+        headers.update(extra_headers)
+    headers["x-client-transaction-id"] = tx_id
+    return headers
+
 TEXTES = [
     "Encore du pouler 💀",
     "Alerte pouler 🚨",
@@ -100,7 +151,7 @@ def uploadPouler():
 
     r_init = requests.post(
         upload_url,
-        headers=HEADERS,
+        headers=build_tx_headers(upload_url, "POST"),
         params={
             "command": "INIT",
             "total_bytes": file_size,
@@ -115,7 +166,7 @@ def uploadPouler():
     with open("pouler.jpg", "rb") as f:
         r_append = requests.post(
             upload_url,
-            headers=HEADERS,
+            headers=build_tx_headers(upload_url, "POST"),
             params={
                 "command": "APPEND",
                 "media_id": media_id,
@@ -128,7 +179,7 @@ def uploadPouler():
 
     r_fin = requests.post(
         upload_url,
-        headers=HEADERS,
+        headers=build_tx_headers(upload_url, "POST"),
         params={
             "command": "FINALIZE",
             "media_id": media_id,
@@ -147,7 +198,7 @@ def tweetPouler(target_tweet_url):
     payload["variables"].pop("attachment_url", None)
     resp = requests.post(
         CREATE_TWEET_URL,
-        headers={**HEADERS, "Content-Type": "application/json"},
+        headers=build_tx_headers(CREATE_TWEET_URL, "POST", {"Content-Type": "application/json"}),
         json=payload,
         timeout=20,
     )
@@ -253,7 +304,7 @@ if __name__ == "__main__":
                     if checkTweet(tweet.get("title"), tweetId):
                         tweetPouler(tweetLink)
                         tweetCount += 1
-                        print(f'\033[1;96m\033[1mFound tweet {tweetID}"\033[0m, successfully retweeted (normallly bruh)')
+                        print(f'\033[1;96m\033[1mFound tweet {tweetId}"\033[0m, successfully retweeted (normallly bruh)')
             # cleanIdsFile(RCFeed.entries)
             print(f'\033[90mNo new tweet found\033[0m')
             nbCycles += 1
@@ -265,3 +316,5 @@ if __name__ == "__main__":
             print(f"\033[1;91mStatus: {RCFeedRequest.status_code} | Response: {extrait}")
             print(f"Error while retrieving the RSS feed ({RCFeedRequest.status_code}), retrying in 5s...\033[0m")
             wait(5)
+
+# print(build_tx_headers(CREATE_TWEET_URL, "POST", {"Content-Type": "application/json"}))
