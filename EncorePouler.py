@@ -10,8 +10,7 @@ from x_client_transaction.utils import (
 )
 
 processedIds = []
-
-load_dotenv() 
+load_dotenv()
 
 AUTH_TOKEN = os.getenv("TWITTER_AUTH_TOKEN")
 CT0 = os.getenv("TWITTER_CT0")
@@ -203,15 +202,17 @@ def tweetPouler(target_tweet_url):
         timeout=20,
     )
     data = resp.json()
-    print("Status:", resp.status_code, "| Réponse:", data)
+    # print("Status:", resp.status_code, "| Réponse:", data)
     # resp.raise_for_status()
 
     tweet_result = data.get("data", {}).get("create_tweet", {}).get("tweet_results", {})
     if not tweet_result:
         print(f"Tweet bloqué par X : {data.get('errors')}")
-    else:
-        processedIds.append(target_tweet_url[33:])
-        writeIdsFile()
+        return false
+    # else
+    processedIds.append(target_tweet_url[33:])
+    writeIdsFile()
+    return true
 
 FILE_NAME = "processed_tweets.txt"
 
@@ -244,9 +245,9 @@ def cleanIdsFile(rssList):
 
 def checkTweet(tweetContent, tweetId):
     global processedIds
-    MOTS_CLES = ("poulet", "volaille", "poulets", "volailles")
+    KEY_WORDS = ("poulet", "volaille", "poulets", "volailles")
     content = (tweetContent or "").lower()
-    if any(mot in content for mot in MOTS_CLES):
+    if any(mot in content for mot in KEY_WORDS):
         for id in processedIds:
             if id == tweetId:
                 print(id, "déjà cité...")
@@ -282,6 +283,7 @@ if __name__ == "__main__":
     link = "https://fixupx.com/RappelConso/feed.xml"
     fixup_headers = {"User-Agent": "EncorePoulerBot/1.0"}
     nbCycles = 0
+    start_time = time.time()
 
     while (True):
         readIdsFile()
@@ -293,7 +295,7 @@ if __name__ == "__main__":
             wait(5)
             continue
         
-        tweetCount = 0
+        tweetFound = false
         if RCFeedRequest.ok:
             print("\033[1;92mRSS link successfully retrieved\033[0m")
             RCFeed = feedparser.parse(RCFeedRequest.content)
@@ -302,20 +304,19 @@ if __name__ == "__main__":
                     tweetLink = tweet.get("link")
                     tweetId = tweetLink[33:]
                     if checkTweet(tweet.get("title"), tweetId):
-                        tweetPouler(tweetLink)
-                        tweetCount += 1
-                        print(f'\033[1;96m\033[1mFound tweet {tweetId}"\033[0m, successfully retweeted (normallly bruh)')
-            # cleanIdsFile(RCFeed.entries)
-            if tweetCount == 0:
-                print(f'\033[90mNo new tweet found\033[0m')
-            nbCycles += 1
-            print(f"\033[4m\n{nbCycles} cycles made\033[0m")
-            print("Wating 10mn before the next request...")
-            wait(600)
+                        tweetSuccess = tweetPouler(tweetLink)
+                        tweetFound = true
+                        print(f'\033[1;96m\033[1mFound tweet {tweetId}"\033[0m, successfully retweeted')
+                if not tweetFound:
+                    print(f'\033[90mNo new tweet found\033[0m')
+                nbCycles += 1
+                print(f"\033[4m\n{nbCycles} cycles made\033[0m")
+                print("Total run time :", time_calculation(round((time.time() - start_time))))
+                print("Wating 10mn before the next request...")
+                wait(600)
+            else:
+                print(f"\033[1;91mError while parsing the RSS feed, retrying in 10s...\033[0m")
+                wait(10)
         else:
-            extrait = RCFeedRequest.text.strip().replace("\n", " ")[:300]
-            print(f"\033[1;91mStatus: {RCFeedRequest.status_code} | Response: {extrait}")
-            print(f"Error while retrieving the RSS feed ({RCFeedRequest.status_code}), retrying in 5s...\033[0m")
-            wait(5)
-
-# print(build_tx_headers(CREATE_TWEET_URL, "POST", {"Content-Type": "application/json"}))
+            print(f"\033[1;91mError while retrieving the RSS feed (Status : {RCFeedRequest.status_code}), retrying in 10s...\033[0m")
+            wait(10)
