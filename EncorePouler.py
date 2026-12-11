@@ -208,11 +208,11 @@ def tweetPouler(target_tweet_url):
     tweet_result = data.get("data", {}).get("create_tweet", {}).get("tweet_results", {})
     if not tweet_result:
         print(f"Tweet bloqué par X : {data.get('errors')}")
-        return false
+        return False
     # else
     processedIds.append(target_tweet_url[33:])
     writeIdsFile()
-    return true
+    return True
 
 FILE_NAME = "processed_tweets.txt"
 
