@@ -295,7 +295,7 @@ if __name__ == "__main__":
             wait(5)
             continue
         
-        tweetFound = false
+        tweetFound = False
         if RCFeedRequest.ok:
             print("\033[1;92mRSS link successfully retrieved\033[0m")
             RCFeed = feedparser.parse(RCFeedRequest.content)
@@ -305,7 +305,7 @@ if __name__ == "__main__":
                     tweetId = tweetLink[33:]
                     if checkTweet(tweet.get("title"), tweetId):
                         tweetSuccess = tweetPouler(tweetLink)
-                        tweetFound = true
+                        tweetFound = True
                         print(f'\033[1;96m\033[1mFound tweet {tweetId}"\033[0m, successfully retweeted')
                 if not tweetFound:
                     print(f'\033[90mNo new tweet found\033[0m')
